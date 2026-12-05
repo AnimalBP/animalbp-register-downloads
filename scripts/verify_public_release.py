@@ -13,10 +13,10 @@ import re
 import sys
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import Request, build_opener, urlopen
 
-from verify_web_demo import ANALYTICS_URL, WEBSITE_CATALOG, WebsiteAccessPending, WebAlignmentPending, WebCheckError, verify_web_demo
-from verify_protected_website import verify_protected_website
+from verify_web_demo import ANALYTICS_URL, DEMO, WEB, WEBSITE_CATALOG, WebsiteAccessPending, WebAlignmentPending, WebCheckError, verify_web_demo
+from verify_protected_website import NoRedirect, verify_protected_website
 
 
 STABLE_TAG = re.compile(r"v((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))")
@@ -122,14 +122,27 @@ def validate_release(repo: str, release: dict, documents: dict[str, bytes],
     return version
 
 
-def fetch(url: str, token: str | None = None) -> bytes:
+def read_url(url: str, token: str | None = None, *, index=False):
     headers = {"User-Agent": "AnimalBP-public-release-verifier"}
     if token:
         require(url.startswith("https://api.github.com/"), "API token restricted to GitHub API")
         headers.update({"Authorization": f"Bearer {token}",
                         "Accept": "application/vnd.github+json",
                         "X-GitHub-Api-Version": "2022-11-28"})
-    with urlopen(Request(url, headers=headers), timeout=30) as response:
+    if index:
+        require(url in (WEB, DEMO) and token is None, "Unexpected index readback target")
+        headers["Cache-Control"] = "no-cache"
+    open_request = build_opener(NoRedirect()).open if index else urlopen
+    with open_request(Request(url, headers=headers), timeout=30) as response:
+        evidence = {}
+        if index:
+            require(response.status == 200 and response.geturl() == url,
+                    "Index response must be HTTP 200 from the requested address")
+            for name in ("cf-ray", "date"):
+                values = response.headers.get_all(name, [])
+                require(len(values) <= 1, "Ambiguous index response header")
+                if values:
+                    evidence[name] = values[0]
         require(url != ANALYTICS_URL or response.geturl() == ANALYTICS_URL,
                 "Reviewed analytics URL must not redirect to a different host, path or query")
         final = urlsplit(response.geturl())
@@ -139,6 +152,11 @@ def fetch(url: str, token: str | None = None) -> bytes:
             raise WebsiteAccessPending("The public website catalog requires Cloudflare Access authentication; anonymous catalog parity is not verified.")
         data = response.read(2_000_001)
     require(len(data) <= 2_000_000, "Release metadata exceeds the size limit")
+    return data, evidence
+
+
+def fetch(url: str, token: str | None = None) -> bytes:
+    data, _ = read_url(url, token)
     return data
 
 
@@ -166,7 +184,8 @@ def main() -> int:
             require(not policy_path.is_symlink() and policy_path.is_file() and policy_path.stat().st_size <= 32 * 1024,
                     "Website policy must be a bounded regular repository file")
             website_verifier = partial(verify_protected_website, policy=json.loads(policy_path.read_text()))
-        web = verify_web_demo(args.repo, release, fetch, website_verifier=website_verifier)
+        web = verify_web_demo(args.repo, release, fetch, website_verifier=website_verifier,
+                              fetch_index=partial(read_url, index=True))
         if web["status"] == "legacy_not_configured":
             print("SKIP: Web/demo and website catalog byte parity was not configured for this legacy release; no parity pass is claimed.")
         elif web["status"] == "passed_with_protected_website":

@@ -5,11 +5,13 @@ The served web manifest is never accepted as its own trust anchor.
 """
 
 import base64
+from email.utils import parsedate_to_datetime
 import hashlib
 from html.parser import HTMLParser
 import json
 from pathlib import PurePosixPath
 import re
+import time
 from urllib.parse import urljoin, urlsplit
 
 
@@ -37,7 +39,8 @@ _PRECURSOR = re.compile(
     re.escape(b"<script>window.__CF$cv$params={r:'") + rb"(?P<ray>[0-9a-f]{16})"
     + re.escape(b"',t:'") + rb"(?P<time>[A-Za-z0-9+/]{14}==)"
     + re.escape(b"',u:'") + rb"[0-9a-f]{32}"
-    + re.escape(b"',ut:'") + rb"[A-Za-z0-9_.-]{43}-(?P<ut_time>[0-9]{10})-1\.2\.1\.1-[A-Za-z0-9_.-]{107}"
+    + re.escape(b"',ut:'") + (rb"(?:[A-Za-z0-9_.-]{43}-(?P<ut_time>[0-9]{10})-1\.2\.1\.1-[A-Za-z0-9_.-]{107}"
+                            rb"|(?P<opaque>[A-Za-z0-9_-]{194}))")
     + re.escape(b"',i:60};(function(){if(!document.body)return;")
     + b"(?:" + _FIXED_PATH_LOADER + b"|" + _RAY_QUERY_LOADER + b")"
     + re.escape(b"document.head.appendChild(s);})();</script>")
@@ -80,17 +83,40 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def normalize_index(html, expected_sha256):
+def verify_opaque_request(match, headers):
+    """Bind the observed opaque form to the actual HTTPS response and its request-bound loader."""
+    ray = match["ray"]
+    require(b"/cdn-cgi/challenge-platform/scripts/precursor/main.js?ray=" + ray + b"'" in match[0],
+            "Opaque bootstrap requires the request-bound loader")
+    require(headers and re.fullmatch(ray.decode("ascii") + r"-[A-Z]{3}", headers.get("cf-ray") or ""),
+            "Opaque bootstrap requires a matching response Ray ID")
+    timestamp = base64.b64decode(match["time"], validate=True)
+    require(re.fullmatch(rb"[0-9]{10}", timestamp) and base64.b64encode(timestamp) == match["time"],
+            "Invalid opaque bootstrap timestamp")
+    try:
+        date = parsedate_to_datetime(headers.get("date") or "")
+        require(date.utcoffset() is not None, "Missing HTTP date timezone")
+        served_at = date.timestamp()
+    except (ValueError, TypeError, OverflowError) as error:
+        raise WebCheckError("Invalid HTTP response date") from error
+    if abs(served_at - int(timestamp)) > 10 or abs(time.time() - served_at) > 120:
+        raise EdgeTimestampMismatch("Opaque bootstrap and fresh response times disagree")
+
+
+def normalize_index(html, expected_sha256, *, response_headers=None):
     """Require original pinned bytes after at most one exact edge bootstrap."""
     raw_digest = digest(html)
     normalized, removed, analytics, edge_order = html, 0, 0, None
+    opaque = False
     if raw_digest != expected_sha256:
         require(len(html) <= 256 * 1024, "Web/demo HTML exceeds the bounded edge readback size")
         matches = list(_PRECURSOR.finditer(html))
         require(len(matches) == 1, "Web/demo HTML differs: no unique recognized Cloudflare bootstrap")
         match = matches[0]
-        # Canonical base64 encoding of the same decimal timestamp carried by ut.
-        if base64.b64encode(match["ut_time"]) != match["time"]:
+        opaque = match["opaque"] is not None
+        if opaque:
+            verify_opaque_request(match, response_headers)
+        elif base64.b64encode(match["ut_time"]) != match["time"]:
             raise EdgeTimestampMismatch("Cloudflare bootstrap timestamp fields are inconsistent")
         before, after = html[:match.start()], html[match.end():]
         # Both exact orders were observed in real responses. Reverse only these
@@ -117,7 +143,7 @@ def normalize_index(html, expected_sha256):
             "release_index_sha256": expected_sha256,
             "normalization": "cloudflare-precursor-and-analytics-v1" if analytics else "cloudflare-precursor-bootstrap-v1" if removed else "none",
             "removed_bootstrap_count": removed, "removed_analytics_count": analytics,
-            "edge_script_order": edge_order,
+            "opaque_request_field": opaque, "edge_script_order": edge_order,
             "exact_analytics_tail_reconstructed": bool(analytics), "removed_bytes": len(html) - len(normalized)}
 
 
@@ -125,15 +151,25 @@ def verify_index(html, expected_sha256):
     return normalize_index(html, expected_sha256)[1]
 
 
-def fetch_verified_index(fetch, url, expected_sha256):
-    """Retry only inconsistent edge timestamps; never accept a failed read."""
+def fetch_verified_index(fetch, url, expected_sha256, *, fetch_index=None):
+    """Confirm opaque fields on two different requests; retry only within the existing three-read limit."""
+    first_ray = None
     for attempt in range(1, 4):
+        body, headers = fetch_index(url) if fetch_index else (fetch(url), None)
         try:
-            html, report = normalize_index(fetch(url), expected_sha256)
-            return html, report | {"readback_attempts": attempt}
+            html, report = normalize_index(body, expected_sha256, response_headers=headers)
         except EdgeTimestampMismatch:
             if attempt == 3:
                 raise
+            continue
+        if report["opaque_request_field"]:
+            ray = headers["cf-ray"].split("-", 1)[0]
+            if first_ray is None or ray == first_ray:
+                first_ray = ray
+                continue
+            report["independent_opaque_responses"] = 2
+        return html, report | {"readback_attempts": attempt}
+    raise WebCheckError("No independent confirmation of the opaque bootstrap")
 
 
 def verify_analytics(fetch):
@@ -242,7 +278,7 @@ def verify_website_catalog(raw_expected, expected_sha256, version, fetch):
     return {"status": "passed", "version": version, "url": WEBSITE_CATALOG, "sha256": expected_sha256}
 
 
-def verify_web_demo(repo, release, fetch, *, website_verifier=None):
+def verify_web_demo(repo, release, fetch, *, website_verifier=None, fetch_index=None):
     require(repo == "AnimalBP/animalbp-register-downloads", "Web parity is bound to the official downloads repository")
     tag = release.get("tag_name", "")
     match = re.fullmatch(r"v((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))", tag)
@@ -272,8 +308,8 @@ def verify_web_demo(repo, release, fetch, *, website_verifier=None):
         raise WebAlignmentPending(f"GitHub {version} is published; web/demo is {config.get('version')}. "
                                   "An approved early GitHub release window is pending deployment alignment, not verified parity.")
     require(digest(config_bytes) == manifest["web_config_sha256"], "Public config differs from the release-pinned content manifest")
-    web, web_index = fetch_verified_index(fetch, WEB, manifest["web_index_sha256"])
-    demo, demo_index = fetch_verified_index(fetch, DEMO, manifest["web_index_sha256"])
+    web, web_index = fetch_verified_index(fetch, WEB, manifest["web_index_sha256"], fetch_index=fetch_index)
+    demo, demo_index = fetch_verified_index(fetch, DEMO, manifest["web_index_sha256"], fetch_index=fetch_index)
     indexes = {"web": web_index, "demo": demo_index}
     edge = verify_analytics(fetch) if any(item["removed_analytics_count"] for item in indexes.values()) else None
     web_page, demo_page = Resources(web, WEB), Resources(demo, DEMO)

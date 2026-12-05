@@ -14,6 +14,41 @@ from verify_web_demo import ANALYTICS_URL, WEBSITE_CATALOG, WebsiteAccessPending
 
 
 class PublicReleaseTests(unittest.TestCase):
+    def test_index_readback_accepts_only_headers_from_the_exact_successful_response(self):
+        from email.message import Message
+        from unittest.mock import Mock
+        from verify_protected_website import NoRedirect
+        from verify_public_release import read_url
+        from verify_web_demo import WEB, DEMO
+
+        class Response(io.BytesIO):
+            def __init__(self, final=WEB, code=200, duplicate=False):
+                super().__init__(b"index")
+                self.final, self.status = final, code
+                self.headers = Message()
+                self.headers["CF-Ray"] = "0123456789abcdef-CPH"
+                self.headers["Date"] = "Tue, 14 Nov 2023 22:13:20 GMT"
+                if duplicate:
+                    self.headers["CF-Ray"] = "fedcba9876543210-CPH"
+
+            def geturl(self):
+                return self.final
+
+        for url in (WEB, DEMO):
+            transport = Mock(return_value=Response(final=url))
+            with patch("verify_public_release.build_opener", return_value=Mock(open=transport)) as opener:
+                body, headers = read_url(url, index=True)
+                self.assertIsInstance(opener.call_args.args[0], NoRedirect)
+                self.assertEqual(body, b"index")
+                self.assertEqual(headers["cf-ray"], "0123456789abcdef-CPH")
+                self.assertEqual(transport.call_args.args[0].get_header("Cache-control"), "no-cache")
+        for reply in (Response(final=DEMO), Response(code=304), Response(duplicate=True)):
+            with patch("verify_public_release.build_opener", return_value=Mock(open=Mock(return_value=reply))), self.assertRaises(ReleaseError):
+                read_url(WEB, index=True)
+        with patch("verify_public_release.build_opener") as transport, self.assertRaises(ReleaseError):
+            read_url("https://external.invalid/", index=True)
+        transport.assert_not_called()
+
     def test_pinned_analytics_fetch_refuses_any_redirect_target_change(self):
         class Response(io.BytesIO):
             def __init__(self, final):
