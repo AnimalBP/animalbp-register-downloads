@@ -176,6 +176,68 @@ class WebDemoTests(unittest.TestCase):
             guard.fetch_verified_index(fetch, WEB, self.manifest["web_index_sha256"])
         self.assertEqual(len(requests), 2)
 
+    def test_opaque_field_requires_independent_response_metadata_and_exact_package(self):
+        original = self.responses[WEB]
+        legacy = b"a" * 43 + b"-1700000000-1.2.1.1-" + b"b" * 107
+        opaque = b"X" * 194
+        first, second = b"0123456789abcdef", b"fedcba9876543210"
+
+        def response(ray, *, block=None, field=opaque, header_ray=None, date="Tue, 14 Nov 2023 22:13:20 GMT"):
+            script = (november_precursor(ray) if block is None else block).replace(legacy, field)
+            headers = {"cf-ray": (header_ray or ray).decode() + "-CPH", "date": date}
+            return original.replace(b"</body>", script + b"</body>"), headers
+
+        def read(responses):
+            with patch.object(guard.time, "time", return_value=1700000000):
+                return guard.fetch_verified_index(self.fetch, WEB, digest(original),
+                                                  fetch_index=lambda _: next(responses))
+
+        body, report = read(iter([response(first), response(second)]))
+        self.assertEqual(body, original)
+        self.assertEqual((report["readback_attempts"], report["independent_opaque_responses"]), (2, 2))
+        with self.assertRaises(WebCheckError):
+            verify_index(response(first)[0], digest(original))
+        with self.assertRaisesRegex(WebCheckError, "independent confirmation"):
+            read(iter([response(first)] * 3))
+        with self.assertRaises(guard.EdgeTimestampMismatch):
+            read(iter([response(first, date="Tue, 14 Nov 2023 22:13:50 GMT")] * 3))
+        for item in (response(first, block=PRECURSOR), response(first, field=opaque[:-1]),
+                     response(first, field=opaque[:-1] + b"."), response(first, header_ray=second),
+                     response(first, date="invalid"), response(first, block=november_precursor(first) * 2),
+                     response(first, block=november_precursor(first).replace(b"?ray=" + first, b"?ray=" + second)),
+                     response(first, block=november_precursor(first).replace(b"main.js?", b"other.js?"))):
+            with self.subTest(case=item[1]), self.assertRaises(WebCheckError):
+                read(iter([item] * 3))
+        raw, headers = response(second)
+        with patch.object(guard.time, "time", return_value=1700000600):
+            with self.assertRaises(guard.EdgeTimestampMismatch):
+                guard.normalize_index(raw, digest(original), response_headers=headers)
+        with self.assertRaisesRegex(WebCheckError, "timestamp"):
+            guard.normalize_index(raw.replace(b"MTcwMDAwMDAwMA==", base64.b64encode(b"abcdefghij")),
+                                  digest(original), response_headers=headers)
+        for modified in (raw.replace(b"<!doctype html>", b"<!doctype html><!-- changed -->"),
+                         raw.replace(b"</body>", b"<script>changed()</script></body>")):
+            with self.assertRaises(WebCheckError):
+                read(iter([response(first), (modified, headers)]))
+
+    def test_opaque_web_and_demo_use_their_own_response_headers(self):
+        rays = iter(b"%016x" % i for i in range(4))
+        legacy = b"a" * 43 + b"-1700000000-1.2.1.1-" + b"b" * 107
+        requested = []
+
+        def read_document(url):
+            requested.append(url)
+            ray = next(rays)
+            script = november_precursor(ray).replace(legacy, b"_" * 194)
+            headers = {"cf-ray": ray.decode() + "-CPH", "date": "Tue, 14 Nov 2023 22:13:20 GMT"}
+            return self.responses[url].replace(b"</body>", script + b"</body>"), headers
+
+        with patch.object(guard.time, "time", return_value=1700000000):
+            report = verify_web_demo(self.repo, self.release, self.fetch, fetch_index=read_document)
+        self.assertEqual(requested, [WEB, WEB, DEMO, DEMO])
+        for page in ("web", "demo"):
+            self.assertEqual(report["html_readback"][page]["independent_opaque_responses"], 2)
+
     def test_exact_edge_bootstrap_retains_original_release_anchor_and_reports_raw_hashes(self):
         self.add_precursor()
         result = self.verify()
