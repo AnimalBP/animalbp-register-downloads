@@ -227,7 +227,7 @@ class ManualMacStoreTests(unittest.TestCase):
     store = "https://apps.microsoft.com/detail/9NP93BBMMZ4S"
 
     def setUp(self):
-        self.prepare("1.4.9")
+        self.prepare("1.4.10")
 
     def prepare(self, version):
         self.base = f"https://github.com/{self.repo}/releases"
@@ -236,7 +236,7 @@ class ManualMacStoreTests(unittest.TestCase):
         dmg = prefix + "-mac-arm64.dmg"
         payload = {dmg: b"mac", "release-content.json": b"web fixture"}
         self.updater = None
-        if version != "1.4.9":
+        if version != "1.4.10":
             exe = prefix + "-win-x64.exe"
             self.updater = f"version: {version}\npath: {exe}\nfiles:\n  - url: {exe}\n".encode()
             payload.update({prefix + "-mac-arm64.zip": b"zip", exe: b"exe", exe + ".blockmap": b"blocks",
@@ -258,9 +258,9 @@ class ManualMacStoreTests(unittest.TestCase):
     def validate(self):
         return validate_release(self.repo, self.release, self.docs, self.sums, self.updater)
 
-    def test_exact_manual_distribution_only_for_149(self):
-        self.assertEqual(self.validate(), "1.4.9")
-        for version in ("1.4.7", "1.4.8", "1.4.10"):
+    def test_exact_manual_distribution_only_for_1410(self):
+        self.assertEqual(self.validate(), "1.4.10")
+        for version in ("1.4.7", "1.4.8", "1.4.9", "1.4.11"):
             with self.subTest(version=version):
                 self.prepare(version)
                 self.assertEqual(self.validate(), version)
@@ -272,7 +272,7 @@ class ManualMacStoreTests(unittest.TestCase):
                     self.validate()
 
     def test_cli_fetches_updater_only_for_direct_windows_and_still_checks_web(self):
-        for version in ("1.4.9", "1.4.7"):
+        for version in ("1.4.10", "1.4.7"):
             self.prepare(version)
             with self.subTest(version=version), tempfile.TemporaryDirectory() as directory:
                 for name, data in self.docs.items():
@@ -291,7 +291,7 @@ class ManualMacStoreTests(unittest.TestCase):
                     web.assert_called_once()
 
     def test_rejects_drafts_prereleases_and_missing_flags(self):
-        for change in ({"draft": True}, {"prerelease": True}, {"tag_name": "v1.4.9-beta.5"},
+        for change in ({"draft": True}, {"prerelease": True}, {"tag_name": "v1.4.10-beta.5"},
                        {"draft": None}, {"prerelease": None}):
             with self.subTest(change=change), self.assertRaises(ReleaseError):
                 validate_release(self.repo, self.release | change, self.docs, self.sums, None)
@@ -309,8 +309,8 @@ class ManualMacStoreTests(unittest.TestCase):
                     validate_release(self.repo, release, self.docs, self.sums, None)
 
     def test_rejects_automatic_update_and_unexpected_artifacts(self):
-        for extra in ("latest.yml", "latest-mac.yml", "AnimalBP-Register-1.4.9-mac-arm64.zip",
-                      "AnimalBP-Register-1.4.9-win-x64.exe", "app.appx", "other.txt", "SHA256SUMS.txt"):
+        for extra in ("latest.yml", "latest-mac.yml", "AnimalBP-Register-1.4.10-mac-arm64.zip",
+                      "AnimalBP-Register-1.4.10-win-x64.exe", "app.appx", "other.txt", "SHA256SUMS.txt"):
             release = copy.deepcopy(self.release)
             release["assets"].append({"name": extra})
             with self.subTest(extra=extra), self.assertRaises(ReleaseError):
