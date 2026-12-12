@@ -1,63 +1,37 @@
 # AnimalBP Register desktop downloads
 
-Official desktop installers, release notes, and checksums for AnimalBP Register.
-The browser app is available at [app.animalbp.com](https://app.animalbp.com/).
+Open [AnimalBP Register in your browser](https://app.animalbp.com/) or install the desktop app. Both connect to your company workspace.
 
-## Current release: 1.4.7
+## Current release: 1.4.10
 
-Version 1.4.7 improves project material exposure, makes optional search filters
-clearer, and adds complete inventory and audit exports with selectable history
-periods and original document files. Mac, direct Windows, web and demo use
-1.4.7; Microsoft Store represents the same version as 1.4.7.0.
+- [Download the Mac installer for Apple silicon](https://github.com/AnimalBP/animalbp-register-downloads/releases/download/v1.4.10/AnimalBP-Register-1.4.10-mac-arm64.dmg)
+- [Get the Windows app from Microsoft Store](https://apps.microsoft.com/detail/9NP93BBMMZ4S)
+- [Read the 1.4.10 release notes](https://github.com/AnimalBP/animalbp-register-downloads/releases/tag/v1.4.10)
+- [Verify the SHA-256 checksums](https://github.com/AnimalBP/animalbp-register-downloads/releases/download/v1.4.10/SHA256SUMS.txt)
+- [View the latest release](https://github.com/AnimalBP/animalbp-register-downloads/releases/latest)
 
-- [Latest release and downloads](https://github.com/AnimalBP/animalbp-register-downloads/releases/latest)
-- [Mac 1.4.7 installer — Apple silicon](https://github.com/AnimalBP/animalbp-register-downloads/releases/download/v1.4.7/AnimalBP-Register-1.4.7-mac-arm64.dmg)
-- [Windows — Microsoft Store](https://apps.microsoft.com/detail/9NP93BBMMZ4S)
-- [1.4.7 release notes and all assets](https://github.com/AnimalBP/animalbp-register-downloads/releases/tag/v1.4.7)
-- [1.4.7 SHA-256 checksums](https://github.com/AnimalBP/animalbp-register-downloads/releases/download/v1.4.7/SHA256SUMS.txt)
-
-The exact direct Windows installer passed an isolated 1.4.0.0 to 1.4.7.0
-upgrade, preserving a synthetic user-data marker, starting with outbound traffic
-blocked, and completing shutdown and cleanup. Installed Mac and Windows beta
-acceptance covered project switching, optional filters, exports and original
-file links in native Excel. The Microsoft Store published package 1.4.7.0.
-Its upgrade from 1.4.6 preserved the signed-in account in the tested Windows
-VM. The direct-download Windows updater still awaits a live end-to-end check.
-
-## Inventory documents
-
-Select **Include original documentation in a ZIP**, then use **Extract All**
-before opening `Inventory.xlsx`. Keep the extracted workbook beside its
-`documentation` folder. Relative workbook links open the included original files;
-the Documents sheet and HTML index also list them. A workbook downloaded without
-the original documents cannot open attachments offline.
+Dates now appear as **10-Mar-2027** in the register and Excel exports. You can still type dates as day/month/year. Company administrators sign in with an authenticator. Each user can manage up to three authenticators under **Devices → My authenticators**.
 
 ## Installation and updates
 
-**Mac:** Verify the DMG checksum, open it, and follow the English or Danish
-`READ ME FIRST.txt` guide to copy AnimalBP Register to Applications. This release
-is ad-hoc signed and not Apple-notarized. Updates remain manual and automatic
-Mac updates are disabled. Managed Macs may require IT approval.
+**Mac with Apple silicon**
 
-**Windows from Microsoft Store:** Use **Check for updates** in Settings or Help
-to check Microsoft's available updates, download them through Microsoft, and
-choose when to install. Save unfinished forms first; Windows may close the app
-during installation. **Open Microsoft Store** remains available if a check fails.
-Availability on a particular computer can depend on Store rollout and caching.
+Verify the downloaded DMG against the checksum file. Open the DMG and follow the English or Danish guide in `READ ME FIRST.txt` to copy AnimalBP Register to Applications. This build has an ad hoc signature and lacks Apple notarization. Updates are manual. If your Mac restricts installation, contact your IT team.
 
-**Windows installed directly from GitHub:** The separate 64-bit per-user
-installer uses the existing **Check for Updates**, **Download Update**, and
-**Restart and install** flow. This channel requires matching `.exe`, `.blockmap`,
-and `latest.yml` files and is separate from the Store package. The direct
-installer is not Authenticode-signed; checksums verify file integrity.
+**Windows**
 
-Desktop and browser clients connect to the same service. Downloads contain
-application code, not customer records or backend credentials. Historical
-releases remain available for traceability.
+Use Microsoft Store for installation and updates. The Store package for this release is **1.4.10.0**. Availability depends on Microsoft's rollout. Save your work before installing. If you have an earlier standalone Windows installation, check with your IT team before moving to the Store edition.
 
-## Release provenance
+Earlier versions use their existing update window during this upgrade. From 1.4.10 onward, the app shows progress when the Store provides it. Choose **Install now** or **Later** after the download finishes. If Windows doesn't reopen the app, open it from Start.
 
-Packages and matching web content come from reviewed source commit
-`daf0e401a9d3b3890cd134c3cc3d63538e7131c8`. Verify `SHA256SUMS.txt` before opening an installer.
-The release-pinned `release-content.json` binds the matching web/demo bundle and
-shared application/website download catalog to reviewed content.
+## Try a one-hour demo
+
+Choose **Request a one-hour demo** and enter an email address you can access. Open the link in your browser, or copy it without opening it and paste it into **One-time demo link** in the desktop app. Each link works once. Request a separate link to try the other option. The demo uses fictional records.
+
+## Opening inventory documents
+
+For an export with attachments, select **Include original documentation in a ZIP**. Extract the ZIP before opening `Inventory.xlsx`. Keep the workbook beside its `documentation` folder so the links work. The Documents sheet and HTML index also list the included files.
+
+## Release verification
+
+The Mac installer, Windows package and shared web and demo build use application source `eeb8121a5e2e6772cac13b4bfe80c044d2fe9ca4`. The checksum file covers the Mac disk image and `release-content.json`. The latter identifies the matching web files and download catalog.
