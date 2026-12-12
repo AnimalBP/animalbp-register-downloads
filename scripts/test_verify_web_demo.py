@@ -513,6 +513,19 @@ class WebDemoTests(unittest.TestCase):
         with self.assertRaisesRegex(WebAlignmentPending, "pending deployment alignment"):
             self.verify()
 
+    def test_missing_invalid_or_newer_web_version_is_a_failure(self):
+        for version in (None, 42, "", "1.4.05", "1.4.5-beta.1", "1.4.10", "1.5.0"):
+            with self.subTest(version=version):
+                config = self.config.copy()
+                if version is None:
+                    del config["version"]
+                else:
+                    config["version"] = version
+                self.responses[WEB + "config.js"] = b"globalThis.ABP_CONFIG = Object.freeze(" + encode(config) + b");\n"
+                with self.assertRaisesRegex(WebCheckError, "stable version|ahead of") as raised:
+                    self.verify()
+                self.assertNotIsInstance(raised.exception, WebAlignmentPending)
+
     def test_older_consistent_website_catalog_is_pending_after_github_publication(self):
         self.responses[WEBSITE_CATALOG] = self.catalog_bytes.replace(b"1.4.5", b"1.4.4")
         with self.assertRaisesRegex(WebAlignmentPending, "website downloads are 1.4.4.*pending alignment"):

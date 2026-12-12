@@ -304,8 +304,13 @@ def verify_web_demo(repo, release, fetch, *, website_verifier=None, fetch_index=
     config = json_object(match[1], "Public config")
     require(config.get("environment") == "production" and config.get("demoMode") is False
             and config.get("apiBaseUrl") == "https://api.animalbp.com", "Public demo must use the session-protected production application")
-    if config.get("version") != version:
-        raise WebAlignmentPending(f"GitHub {version} is published; web/demo is {config.get('version')}. "
+    web_version = config.get("version")
+    require(isinstance(web_version, str) and re.fullmatch(STABLE_VERSION, web_version) is not None,
+            "Public web/demo configuration must identify a stable version")
+    if web_version != version:
+        require(tuple(map(int, web_version.split("."))) < tuple(map(int, version.split("."))),
+                "Public web/demo is ahead of the latest stable release")
+        raise WebAlignmentPending(f"GitHub {version} is published; web/demo is {web_version}. "
                                   "An approved early GitHub release window is pending deployment alignment, not verified parity.")
     require(digest(config_bytes) == manifest["web_config_sha256"], "Public config differs from the release-pinned content manifest")
     web, web_index = fetch_verified_index(fetch, WEB, manifest["web_index_sha256"], fetch_index=fetch_index)

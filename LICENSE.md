@@ -1,9 +1,12 @@
-# Pilot distribution notice
+# AnimalBP Register distribution notice
 
 Copyright © 2026 AnimalBP. All rights reserved.
 
-The downloadable application is provided only for authorised AnimalBP pilot
-evaluation. No permission is granted to modify, reverse engineer, redistribute,
-resell, or use the application outside an authorised pilot agreement except
-where applicable law expressly requires otherwise.
+You may install and use AnimalBP Register for authorised company work under
+your organisation’s agreement with AnimalBP. You may also try the free
+one-hour demo with the fictional records provided.
 
+AnimalBP retains all rights in its software. This notice grants no permission
+to modify, reverse engineer, redistribute or resell the application. Your
+applicable agreement, any applicable Microsoft Store licence terms and rights
+protected by law continue to apply.

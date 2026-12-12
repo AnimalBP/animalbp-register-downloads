@@ -9,7 +9,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from verify_public_release import ReleaseError, expected_assets, fetch, main, validate_release
+from verify_public_release import (
+    ReleaseError, checksum_entries, expected_assets, fetch, main, validate_documents, validate_release,
+)
+from verify_protected_website import validate_policy
 from verify_web_demo import ANALYTICS_URL, WEBSITE_CATALOG, WebsiteAccessPending
 
 
@@ -133,7 +136,7 @@ class PublicReleaseTests(unittest.TestCase):
 
     def test_web_manifest_checksum_is_required_starting_at_145(self):
         self.assertNotIn("release-content.json", expected_assets("1.4.4"))
-        for version in ("1.4.5", "1.5.0", "2.0.0"):
+        for version in ("1.4.5", "1.4.7", "1.4.9"):
             with self.subTest(version=version):
                 self.assertIn("release-content.json", expected_assets(version))
                 self.assertEqual(len(expected_assets(version)), 7)
@@ -236,12 +239,12 @@ class ManualMacStoreTests(unittest.TestCase):
         dmg = prefix + "-mac-arm64.dmg"
         payload = {dmg: b"mac", "release-content.json": b"web fixture"}
         self.updater = None
-        if version != "1.4.10":
+        if version in {"1.4.7", "1.4.8", "1.4.9"}:
             exe = prefix + "-win-x64.exe"
             self.updater = f"version: {version}\npath: {exe}\nfiles:\n  - url: {exe}\n".encode()
             payload.update({prefix + "-mac-arm64.zip": b"zip", exe: b"exe", exe + ".blockmap": b"blocks",
                             prefix + "-win-x64.zip": b"windows", "latest.yml": self.updater})
-        links = f"\n{self.base}/latest\n{self.base}/tag/v{version}\n[Windows]({self.store})\n"
+        links = f"\n{self.base}/latest\n{self.base}/tag/v{version}\n[Windows]({self.store})\nStore **{version}.0**\n"
         self.docs = {
             "README.md": (f"## Current release: {version}" + links +
                           f"{self.download}{dmg}\n{self.download}SHA256SUMS.txt\n").encode(),
@@ -258,9 +261,20 @@ class ManualMacStoreTests(unittest.TestCase):
     def validate(self):
         return validate_release(self.repo, self.release, self.docs, self.sums, self.updater)
 
-    def test_exact_manual_distribution_only_for_1410(self):
-        self.assertEqual(self.validate(), "1.4.10")
-        for version in ("1.4.7", "1.4.8", "1.4.9", "1.4.11"):
+    def test_current_and_future_store_releases_use_the_exact_four_files(self):
+        for version in ("1.4.10", "1.4.11", "1.5.0", "2.0.0"):
+            with self.subTest(version=version):
+                self.prepare(version)
+                self.assertEqual(expected_assets(version), {
+                    f"AnimalBP-Register-{version}-mac-arm64.dmg", "release-content.json",
+                })
+                self.assertEqual(self.validate(), version)
+                self.release["assets"].append({"name": "latest.yml"})
+                with self.assertRaisesRegex(ReleaseError, "Unexpected"):
+                    self.validate()
+
+    def test_previous_direct_releases_still_require_the_updater(self):
+        for version in ("1.4.7", "1.4.8", "1.4.9"):
             with self.subTest(version=version):
                 self.prepare(version)
                 self.assertEqual(self.validate(), version)
@@ -272,7 +286,7 @@ class ManualMacStoreTests(unittest.TestCase):
                     self.validate()
 
     def test_cli_fetches_updater_only_for_direct_windows_and_still_checks_web(self):
-        for version in ("1.4.10", "1.4.7"):
+        for version in ("1.4.7", "1.4.10", "1.4.11", "1.5.0"):
             self.prepare(version)
             with self.subTest(version=version), tempfile.TemporaryDirectory() as directory:
                 for name, data in self.docs.items():
@@ -332,6 +346,29 @@ class ManualMacStoreTests(unittest.TestCase):
         self.docs["SHA256SUMS.txt"] = b"stale"
         with self.assertRaisesRegex(ReleaseError, "Root SHA256SUMS"):
             self.validate()
+
+    def test_store_version_in_both_documents(self):
+        for name in ("README.md", "RELEASE-NOTES.md"):
+            for value in (b"", b"1.4.8.0", b"1.4.10.1", b"1.4.10.0 and 1.4.7.0",
+                          b"1.4.10.0.1", b"1.4.10.0-beta", b"1.4.10.0+build"):
+                docs = self.docs | {name: self.docs[name].replace(b"1.4.10.0", value)}
+                with self.subTest(name=name, value=value), self.assertRaisesRegex(ReleaseError, "Store package version"):
+                    validate_release(self.repo, self.release, docs, self.sums, None)
+
+    def test_checkout_documents_agree_before_publication(self):
+        # Offline consistency only. The live job independently checks the published bytes.
+        root = Path(__file__).resolve().parents[1]
+        policy = json.loads((root / "website-verification-policy.json").read_bytes())
+        version = policy["version"]
+        validate_policy(policy, version, policy["catalog_sha256"])
+        docs = {name: (root / name).read_bytes() for name in ("README.md", "RELEASE-NOTES.md")}
+        validate_documents(self.repo, version, docs)
+        self.assertIn(b"https://app.animalbp.com/", docs["README.md"])
+        checksums = (root / "SHA256SUMS.txt").read_bytes()
+        entries = checksum_entries(checksums)
+        self.assertEqual(set(entries), expected_assets(version))
+        canonical = "".join(f"{entries[name]}  {name}\n" for name in sorted(entries))
+        self.assertEqual(checksums, canonical.encode("ascii"))
 
     def test_requires_official_store_link_in_both_documents(self):
         for name in ("README.md", "RELEASE-NOTES.md"):
