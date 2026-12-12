@@ -1,7 +1,2 @@
-7f03c4c3ad2d5160bed35792a09cddf2053da3679a7b2fbabb9c52364bffe65f  AnimalBP-Register-1.4.7-mac-arm64.dmg
-0e07f2590d18a0a75dd714834c863a8f2c2846def32c319876ff80a59082fdd4  AnimalBP-Register-1.4.7-mac-arm64.zip
-19b0c30ae0ae731a36b1fe939d42cac9434285243bc1dd42aeb44ce18c32175a  AnimalBP-Register-1.4.7-win-x64.exe
-8cf2eca331e3dc3fd00beb9c59eda7bc45a28d746904ae35e1c58cf3fee6bef4  AnimalBP-Register-1.4.7-win-x64.exe.blockmap
-0e67a9dcb207cf5fac5dcf2e1850b916d7873d6b39b361d804bb3300559db31f  AnimalBP-Register-1.4.7-win-x64.zip
-3038daf32493c1012ada13e50a61e848e4ae6b2596fe0fb9dccf2a63e9a56bb7  latest.yml
-71b2b13641e8734d9eab6624c59373a43b584b2ef5148523d304419bfed0b9b3  release-content.json
+37d3402f6b475041c55d84cb0d3bc9c243a9173a1c69050d2e007cd63863b6b5  AnimalBP-Register-1.4.10-mac-arm64.dmg
+1ceca26427aff09d1bd733dc8fce0434131da89cbf5e7f2337d863c76e179687  release-content.json

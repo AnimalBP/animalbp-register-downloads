@@ -1,16 +1,16 @@
 {
   "schema": "animalbp-protected-website-policy-v1",
-  "version": "1.4.7",
-  "catalog_sha256": "9c8489b2a7329a6dcce066da9c8d83ab7b24b0db778aac8cb30ec19fd927cca3",
+  "version": "1.4.10",
+  "catalog_sha256": "b17e95d0005871c8a1b14abf63050e365b91380a5410871b4a3ed68f19af6346",
   "custom_catalog_url": "https://animalbp.com/downloads.json",
   "access_login_url": "https://animalbp.cloudflareaccess.com/cdn-cgi/access/login/animalbp.com",
   "access_login_kid": "b453a017f612dfd810898405ae08828eb6853b49d1d44f90453a51b908ba2397",
   "access_redirect_path": "/downloads.json",
   "production_catalog_url": "https://animalbp-register-website.pages.dev/downloads.json",
   "reviewed_deployment": {
-    "id": "d3045eef-a05a-493c-b2fa-2a62fa6488d2",
-    "catalog_url": "https://d3045eef.animalbp-register-website.pages.dev/downloads.json",
+    "id": "69e36c65-972c-4ae8-a45c-0d62b296c49f",
+    "catalog_url": "https://69e36c65.animalbp-register-website.pages.dev/downloads.json",
     "source_repository": "AnimalBP/animalbp-register-website",
-    "source_commit": "73d7d46faab03029fb99efe3b10a3ee5819debe5"
+    "source_commit": "e041086609808ab692233acdea03c4ba5d6c4e89"
   }
 }

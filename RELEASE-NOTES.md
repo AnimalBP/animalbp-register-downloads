@@ -1,35 +1,32 @@
-# AnimalBP Register 1.4.7
+# AnimalBP Register 1.4.10
 
-[Latest release](https://github.com/AnimalBP/animalbp-register-downloads/releases/latest) · [1.4.7 downloads and checksums](https://github.com/AnimalBP/animalbp-register-downloads/releases/tag/v1.4.7)
+[Latest release](https://github.com/AnimalBP/animalbp-register-downloads/releases/latest) · [Version 1.4.10](https://github.com/AnimalBP/animalbp-register-downloads/releases/tag/v1.4.10) · [SHA-256 checksums](https://github.com/AnimalBP/animalbp-register-downloads/releases/download/v1.4.10/SHA256SUMS.txt)
 
-- When adding material exposure to an ongoing project, the destination is shown as a read-only project reference. If several accessible projects are active, select another project without losing the details already entered.
-- Optional source filters are grouped under “Narrow the source list — optional” with a clear reset action. Choose a source directly, or expand the filters when you need a shorter list.
-- Complete inventory exports can include original attached documents. Extract the whole ZIP before opening the workbook; links then open the corresponding files, and a Documents sheet lists all originals.
-- Choose completed inventory history from the last 30 days, the last year, the last five years, or all time. Current stock is always included. The former 250 MB document-bundle ceiling is removed; progress, cancellation and recent export downloads are available.
-- Audit exports include every matching authorized record. Choose the current filters or all records in the selected categories and period, without the previous 500-result limit.
-- Mac installation guidance appears when selecting the Mac download. Windows users no longer see a global unsigned-pilot warning in Settings.
-- The Used goods “Apply period” button aligns with its date fields.
+## What changed
 
-Large exports require sufficient temporary server and local download space. If a complete document bundle cannot be prepared, the export reports the problem instead of silently omitting files. Historical records without a recorded completion date remain included and are identified in the workbook.
+- Dates use a short month name, such as **10-Mar-2027**. The register still accepts dates typed as day/month/year. Excel date columns use the new format, too.
+- **Settings → Company** explains which workspace name to use at sign-in. Account actions refresh when your permissions change. If an older session asks you to reconnect, go online to refresh your access.
+- After you install 1.4.10, the app shows progress for future downloads when Microsoft Store provides it. Choose **Keep working** to hide it. Once the download finishes, choose **Install now** or **Later**. You can return to **Settings → Updates** after saving your work. Windows will try to reopen the app. If it stays closed, open it from Start.
 
-## Versions and rollout
+## Also included for users moving from earlier versions
 
-Mac, direct Windows installers, web and demo content use **1.4.7**. Microsoft
-Store uses **1.4.7.0**. The demo shares the browser bundle.
+- Open a cryovial’s history to trace its source packages, aliquots, exposures and freeze and thaw events.
+- When you correct a scientific record, the register keeps the original entry alongside the reason, effective date and operator. Retrying a stock operation after a connection problem preserves its identity.
+- You can move between supported forms without losing a draft. The app asks for confirmation before uploading a selected document.
+- Company administrators sign in with an authenticator. Users can manage up to three authenticators under **Devices → My authenticators**.
 
-The final direct Windows installer passed the isolated 1.4.0.0 to 1.4.7.0
-replacement rehearsal, preserving its synthetic profile marker. Both native
-Mac and Windows Excel opened the accepted inventory workbook without repair
-and followed its relative original-file links. Final Store delivery and direct
-Windows updater delivery remain post-publication checks.
+## Try the one-hour demo
 
-## Installation
+Choose **Request a one-hour demo** and enter an email address you can access. To use the desktop app, copy the link from the email without opening it, paste it into **One-time demo link** and select **Open demo in this app**. To use the browser, open the email link directly. Each link works once. Request another link if you want to try both. The demo uses fictional records.
 
-Mac installation is manual, ad-hoc signed and not Apple-notarized; follow the
-included English or Danish `READ ME FIRST.txt`. Microsoft Store and direct
-Windows installations retain their separate update channels.
+## Updating from an earlier version
 
-Built from reviewed source commit `daf0e401a9d3b3890cd134c3cc3d63538e7131c8`.
-Use [SHA-256 checksums](https://github.com/AnimalBP/animalbp-register-downloads/releases/download/v1.4.7/SHA256SUMS.txt)
-to verify the files. Existing records and access controls are retained; no
-database schema migration is required.
+Earlier Windows versions use their existing update window for the upgrade to 1.4.10. You can also update from Microsoft Store. If you cannot sign in, check for updates from the app menu on Mac or the Help menu in the Windows Store edition.
+
+**Mac with Apple silicon**
+
+Download the [1.4.10 disk image](https://github.com/AnimalBP/animalbp-register-downloads/releases/download/v1.4.10/AnimalBP-Register-1.4.10-mac-arm64.dmg) and verify its checksum. Open the disk image and follow the English or Danish guide in `READ ME FIRST.txt`. This is a manual installation. The app has an ad hoc signature and lacks Apple notarization. Automatic Mac updates are disabled. Contact your IT team if your Mac restricts installation.
+
+**Windows**
+
+Use the [Microsoft Store](https://apps.microsoft.com/detail/9NP93BBMMZ4S) for installation and updates. The Store version for this release is **1.4.10.0**. Availability depends on Microsoft's rollout. If you previously used a standalone Windows installer, check with your IT team before switching to the Store edition. This release offers no standalone Windows update.
