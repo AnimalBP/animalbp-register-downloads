@@ -222,5 +222,124 @@ class PublicReleaseTests(unittest.TestCase):
             self.validate()
 
 
+class ManualMacStoreTests(unittest.TestCase):
+    repo = "AnimalBP/animalbp-register-downloads"
+    store = "https://apps.microsoft.com/detail/9NP93BBMMZ4S"
+
+    def setUp(self):
+        self.prepare("1.4.8")
+
+    def prepare(self, version):
+        self.base = f"https://github.com/{self.repo}/releases"
+        self.download = f"{self.base}/download/v{version}/"
+        prefix = f"AnimalBP-Register-{version}"
+        dmg = prefix + "-mac-arm64.dmg"
+        payload = {dmg: b"mac", "release-content.json": b"web fixture"}
+        self.updater = None
+        if version != "1.4.8":
+            exe = prefix + "-win-x64.exe"
+            self.updater = f"version: {version}\npath: {exe}\nfiles:\n  - url: {exe}\n".encode()
+            payload.update({prefix + "-mac-arm64.zip": b"zip", exe: b"exe", exe + ".blockmap": b"blocks",
+                            prefix + "-win-x64.zip": b"windows", "latest.yml": self.updater})
+        links = f"\n{self.base}/latest\n{self.base}/tag/v{version}\n[Windows]({self.store})\n"
+        self.docs = {
+            "README.md": (f"## Current release: {version}" + links +
+                          f"{self.download}{dmg}\n{self.download}SHA256SUMS.txt\n").encode(),
+            "RELEASE-NOTES.md": (f"# AnimalBP Register {version}" + links).encode(),
+            "SHA256SUMS.txt": "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n"
+                                      for name, data in sorted(payload.items())).encode(),
+        }
+        self.sums = self.docs["SHA256SUMS.txt"]
+        self.release = {"tag_name": "v" + version, "draft": False, "prerelease": False,
+                        "assets": [{"name": name, "state": "uploaded", "size": len(data),
+                                    "digest": "sha256:" + hashlib.sha256(data).hexdigest()}
+                                   for name, data in {**payload, **self.docs}.items() if name != "README.md"]}
+
+    def validate(self):
+        return validate_release(self.repo, self.release, self.docs, self.sums, self.updater)
+
+    def test_exact_manual_distribution_only_for_148(self):
+        self.assertEqual(self.validate(), "1.4.8")
+        for version in ("1.4.7", "1.4.9"):
+            with self.subTest(version=version):
+                self.prepare(version)
+                self.assertEqual(self.validate(), version)
+                self.updater = None
+                with self.assertRaisesRegex(ReleaseError, "Missing Windows updater"):
+                    self.validate()
+                self.release["assets"].pop(2)
+                with self.assertRaisesRegex(ReleaseError, "Missing release assets"):
+                    self.validate()
+
+    def test_cli_fetches_updater_only_for_direct_windows_and_still_checks_web(self):
+        for version in ("1.4.8", "1.4.7"):
+            self.prepare(version)
+            with self.subTest(version=version), tempfile.TemporaryDirectory() as directory:
+                for name, data in self.docs.items():
+                    (Path(directory) / name).write_bytes(data)
+                responses = {f"https://api.github.com/repos/{self.repo}/releases/latest": json.dumps(self.release).encode(),
+                             self.download + "SHA256SUMS.txt": self.sums}
+                if self.updater is not None:
+                    responses[self.download + "latest.yml"] = self.updater
+                with patch("sys.argv", ["verify", "--repo", self.repo, "--root", directory]), \
+                     patch("verify_public_release.fetch", side_effect=lambda url, *args: responses[url]) as fetcher, \
+                     patch("verify_public_release.verify_web_demo", return_value={
+                         "status": "passed", "runtime_assets_verified": 28, "runtime_urls_verified": 28}) as web, \
+                     patch("sys.stdout", new_callable=io.StringIO):
+                    self.assertEqual(main(), 0)
+                    self.assertEqual([call.args[0] for call in fetcher.call_args_list], list(responses))
+                    web.assert_called_once()
+
+    def test_rejects_drafts_prereleases_and_missing_flags(self):
+        for change in ({"draft": True}, {"prerelease": True}, {"tag_name": "v1.4.8-beta.5"},
+                       {"draft": None}, {"prerelease": None}):
+            with self.subTest(change=change), self.assertRaises(ReleaseError):
+                validate_release(self.repo, self.release | change, self.docs, self.sums, None)
+
+    def test_rejects_each_missing_renamed_or_altered_asset(self):
+        for index, asset in enumerate(self.release["assets"]):
+            for change in (None, {"name": "other.bin"}, {"digest": "sha256:" + "0" * 64},
+                           {"state": "open"}, {"size": 0}):
+                release = copy.deepcopy(self.release)
+                if change is None:
+                    release["assets"].pop(index)
+                else:
+                    release["assets"][index].update(change)
+                with self.subTest(name=asset["name"], change=change), self.assertRaises(ReleaseError):
+                    validate_release(self.repo, release, self.docs, self.sums, None)
+
+    def test_rejects_automatic_update_and_unexpected_artifacts(self):
+        for extra in ("latest.yml", "latest-mac.yml", "AnimalBP-Register-1.4.8-mac-arm64.zip",
+                      "AnimalBP-Register-1.4.8-win-x64.exe", "app.appx", "other.txt", "SHA256SUMS.txt"):
+            release = copy.deepcopy(self.release)
+            release["assets"].append({"name": extra})
+            with self.subTest(extra=extra), self.assertRaises(ReleaseError):
+                validate_release(self.repo, release, self.docs, self.sums, None)
+        self.updater = b"unexpected"
+        with self.assertRaises(ReleaseError):
+            self.validate()
+
+    def test_rejects_mismatched_noncanonical_or_incomplete_checksums(self):
+        first, second = self.sums.splitlines(keepends=True)
+        for sums in (first, second, first + first, second + first, self.sums.rstrip(),
+                     self.sums.replace(b"\n", b"\r\n"), self.sums.replace(b"  ", b" ")):
+            release = copy.deepcopy(self.release)
+            for item in release["assets"]:
+                if item["name"] == "SHA256SUMS.txt":
+                    item["digest"] = "sha256:" + hashlib.sha256(sums).hexdigest()
+            with self.subTest(sums=sums), self.assertRaises(ReleaseError):
+                validate_release(self.repo, release, self.docs | {"SHA256SUMS.txt": sums}, sums, None)
+        self.docs["SHA256SUMS.txt"] = b"stale"
+        with self.assertRaisesRegex(ReleaseError, "Root SHA256SUMS"):
+            self.validate()
+
+    def test_requires_official_store_link_in_both_documents(self):
+        for name in ("README.md", "RELEASE-NOTES.md"):
+            for target in (b"", b"https://apps.microsoft.com/detail/OTHER"):
+                docs = self.docs | {name: self.docs[name].replace(self.store.encode(), target)}
+                with self.subTest(doc=name, target=target), self.assertRaisesRegex(ReleaseError, "Store product"):
+                    validate_release(self.repo, self.release, docs, self.sums, None)
+
+
 if __name__ == "__main__":
     unittest.main()

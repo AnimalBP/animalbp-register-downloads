@@ -21,6 +21,9 @@ from verify_protected_website import NoRedirect, verify_protected_website
 
 STABLE_TAG = re.compile(r"v((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))")
 REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+# Explicit release policy. Never infer the channel from missing updater assets.
+MANUAL_MAC_AND_STORE = "1.4.8"
+STORE_URL = "https://apps.microsoft.com/detail/9NP93BBMMZ4S"
 
 
 class ReleaseError(ValueError):
@@ -34,6 +37,8 @@ def require(condition: bool, message: str) -> None:
 
 def expected_assets(version: str) -> set[str]:
     prefix = f"AnimalBP-Register-{version}"
+    if version == MANUAL_MAC_AND_STORE:
+        return {f"{prefix}-mac-arm64.dmg", "release-content.json"}
     assets = {
         f"{prefix}-mac-arm64.dmg", f"{prefix}-mac-arm64.zip",
         f"{prefix}-win-x64.exe", f"{prefix}-win-x64.exe.blockmap",
@@ -61,13 +66,17 @@ def yaml_values(text: str, key: str) -> list[str]:
     return [value.strip().strip("\"'") for value in values]
 
 
-def validate_release(repo: str, release: dict, documents: dict[str, bytes],
-                     release_checksums: bytes, updater: bytes) -> str:
-    require(not release.get("draft") and not release.get("prerelease"),
+def published_version(release: dict) -> str:
+    require(release.get("draft") is False and release.get("prerelease") is False,
             "The latest release must be published and stable")
     match = STABLE_TAG.fullmatch(release.get("tag_name", ""))
     require(match is not None, "The latest release tag must be vMAJOR.MINOR.PATCH")
-    version = match.group(1)
+    return match.group(1)
+
+
+def validate_release(repo: str, release: dict, documents: dict[str, bytes],
+                     release_checksums: bytes, updater: bytes | None) -> str:
+    version = published_version(release)
     base = f"https://github.com/{repo}/releases"
     tag_url = f"{base}/tag/v{version}"
     download_base = f"{base}/download/v{version}/"
@@ -78,7 +87,11 @@ def validate_release(repo: str, release: dict, documents: dict[str, bytes],
         require(heading in text.splitlines(), f"{filename} does not identify version {version}")
         require(f"{base}/latest" in text, f"{filename} is missing the latest-release link")
         require(tag_url in text, f"{filename} is missing the exact release link")
-        for url in re.findall(r"https://[^\s)<>]+", text):
+        urls = re.findall(r"https://[^\s)<>]+", text)
+        if version == MANUAL_MAC_AND_STORE:
+            require({url for url in urls if url.startswith("https://apps.microsoft.com/")} == {STORE_URL},
+                    f"{filename} must link to the approved Microsoft Store product")
+        for url in urls:
             if url.startswith(f"{base}/download/"):
                 require(url.startswith(download_base), f"{filename} has a stale download link: {url}")
                 require(url[len(download_base):] in expected_assets(version) | {"SHA256SUMS.txt"},
@@ -98,11 +111,19 @@ def validate_release(repo: str, release: dict, documents: dict[str, bytes],
     require(required <= assets.keys(), f"Missing release assets: {sorted(required - assets.keys())}")
     require("latest-mac.yml" not in assets,
             "Manual Mac distribution must not publish latest-mac.yml")
+    if version == MANUAL_MAC_AND_STORE:
+        require(assets.keys() == required, "Unexpected manual Mac or Store release assets")
+        require(all(item.get("state") == "uploaded" and type(item.get("size")) is int
+                    and item["size"] > 0 for item in items), "Incomplete manual release upload")
+        require(updater is None, "Manual Mac and Store distribution has no updater feed")
     require(documents["SHA256SUMS.txt"] == release_checksums,
             "Root SHA256SUMS.txt differs from the published release checksum file")
     checksums = checksum_entries(release_checksums)
     require(set(checksums) == expected_assets(version),
             "SHA256SUMS.txt must cover exactly the required current public files")
+    if version == MANUAL_MAC_AND_STORE:
+        canonical = "".join(f"{checksums[name]}  {name}\n" for name in sorted(checksums))
+        require(release_checksums == canonical.encode("ascii"), "Noncanonical manual release checksums")
     for name, digest in checksums.items():
         require(assets[name].get("digest") == f"sha256:{digest}",
                 f"GitHub asset digest differs from SHA256SUMS.txt: {name}")
@@ -112,6 +133,9 @@ def validate_release(repo: str, release: dict, documents: dict[str, bytes],
     require(assets["RELEASE-NOTES.md"].get("digest") ==
             f"sha256:{hashlib.sha256(documents['RELEASE-NOTES.md']).hexdigest()}",
             "Published RELEASE-NOTES.md asset differs from the root release notes")
+    if version == MANUAL_MAC_AND_STORE:
+        return version
+    require(updater is not None, "Missing Windows updater manifest")
     require(hashlib.sha256(updater).hexdigest() == checksums["latest.yml"],
             "Downloaded latest.yml differs from its published checksum")
     manifest = updater.decode("utf-8")
@@ -169,15 +193,16 @@ def main() -> int:
         require(REPOSITORY.fullmatch(args.repo) is not None, "Invalid owner/repository")
         release = json.loads(fetch(f"https://api.github.com/repos/{args.repo}/releases/latest",
                                    os.environ.get("GITHUB_TOKEN")))
-        tag = release.get("tag_name", "")
-        require(STABLE_TAG.fullmatch(tag) is not None, "Invalid stable release tag")
+        version = published_version(release)
+        tag = release["tag_name"]
         base = f"https://github.com/{args.repo}/releases/download/{tag}/"
         documents = {name: (args.root / name).read_bytes()
                      for name in ("README.md", "RELEASE-NOTES.md", "SHA256SUMS.txt")}
         # Public downloads use no API token, including redirects to asset storage.
-        version = validate_release(args.repo, release, documents,
-                                   fetch(base + "SHA256SUMS.txt"), fetch(base + "latest.yml"))
-        print(f"PASS: GitHub {version} documents, {len(expected_assets(version))} asset digests, and Windows updater agree.")
+        checksums = fetch(base + "SHA256SUMS.txt")
+        updater = None if version == MANUAL_MAC_AND_STORE else fetch(base + "latest.yml")
+        validate_release(args.repo, release, documents, checksums, updater)
+        print(f"PASS: GitHub {version} documents and {len(expected_assets(version))} release checksums agree.")
         policy_path = args.root / "website-verification-policy.json"
         website_verifier = None
         if os.path.lexists(policy_path):
