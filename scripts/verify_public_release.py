@@ -22,7 +22,7 @@ from verify_protected_website import NoRedirect, verify_protected_website
 STABLE_TAG = re.compile(r"v((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))")
 REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 # Explicit release policy. Never infer the channel from missing updater assets.
-MANUAL_MAC_AND_STORE = "1.4.8"
+MANUAL_MAC_AND_STORE = "1.4.9"
 STORE_URL = "https://apps.microsoft.com/detail/9NP93BBMMZ4S"
 
 
